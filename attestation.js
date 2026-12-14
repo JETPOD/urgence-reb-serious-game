@@ -35,6 +35,7 @@
   .sga-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
   .sga-actions button{font:inherit;font-weight:600;border-radius:8px;padding:10px 16px;cursor:pointer;border:1px solid var(--sga-c)}
   .sga-ok{background:var(--sga-c);color:#fff}
+  .sga-link{display:inline-block;text-decoration:none;font-weight:600;border-radius:8px;padding:10px 16px;border:1px solid var(--sga-c)}
   .sga-no{background:#fff;color:var(--sga-c)}
   .sga-small{font-size:.8rem!important;color:#6b7776!important;margin-top:12px!important}
   #sga-print{display:none}
@@ -99,16 +100,70 @@
     </div></div>`;
   }
 
+  // Page autonome (nouvel onglet ou fichier téléchargé), utilisée quand l'impression
+  // directe est bloquée : aperçu intégré dans un cadre, navigateur mobile ou intégré.
+  function standaloneHTML(o, k, name, fn) {
+    const css = CSS.replace(/#sga-print\{display:none\}/, "");
+    return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Attestation ${esc(o.jeu || "")}</title><style>:root{--sga-c:${o.color || "#047857"}}${css}
+body{margin:0;background:#e9efee;font-family:Calibri,"Segoe UI",Arial,sans-serif}
+.sga-bar{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;padding:14px;background:#fff;border-bottom:1px solid #cfd9d7;font-size:15px;color:#1d2a2a}
+.sga-bar button{font:inherit;font-weight:600;border-radius:8px;padding:10px 16px;cursor:pointer;border:1px solid var(--sga-c);background:var(--sga-c);color:#fff}
+.sga-wrap{overflow:auto;padding:16px}.sga-wrap .sga-page{margin:0 auto;box-shadow:0 6px 24px rgba(0,0,0,.15)}
+@media print{body{background:#fff}.sga-bar{display:none}.sga-wrap{padding:0;overflow:visible}.sga-wrap .sga-page{box-shadow:none}}
+</style></head><body><div class="sga-bar"><span>Choisissez « Enregistrer au format PDF » comme imprimante pour obtenir un fichier.</span><button type="button" onclick="window.print()">Imprimer ou enregistrer en PDF</button></div>
+<div class="sga-wrap">${docHTML(o, k, name, fn)}</div></body></html>`;
+  }
+
+  function fileName(o, name) {
+    const slug = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
+    return `attestation-${slug(o.code || o.jeu || "jeu")}-${slug(name)}.html`;
+  }
+
+  function fallback(o, k, name, fn, reason) {
+    const html = standaloneHTML(o, k, name, fn);
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+    const d = document.createElement("dialog");
+    d.className = "sga-dlg";
+    d.innerHTML = `<form class="sga-form" method="dialog">
+      <h2>Votre attestation est prête</h2>
+      <p>${reason}</p>
+      <div class="sga-actions" style="justify-content:flex-start">
+        <a class="sga-ok sga-link" href="${url}" target="_blank" rel="noopener">Ouvrir dans un nouvel onglet</a>
+        <a class="sga-no sga-link" href="${url}" download="${esc(fileName(o, name))}">Télécharger l'attestation</a>
+        <button type="submit" class="sga-no" value="close">Fermer</button>
+      </div>
+      <p class="sga-small">Dans le nouvel onglet ou le fichier téléchargé, utilisez le bouton « Imprimer ou enregistrer en PDF ».</p>
+    </form>`;
+    document.body.appendChild(d);
+    d.addEventListener("close", () => setTimeout(() => { d.remove(); URL.revokeObjectURL(url); }, 60000));
+    d.showModal();
+  }
+
   function print(o, k, name, fn) {
+    try { const t = typeof o.track === "function" ? o.track : (n) => { if (typeof window.plausible === "function") window.plausible(n); }; t(PALIERS[k].event); } catch { /* Ne jamais bloquer le jeu. */ }
+    let framed = false;
+    try { framed = window.self !== window.top; } catch { framed = true; }
+    if (framed || typeof window.print !== "function") {
+      fallback(o, k, name, fn, "L'impression directe n'est pas disponible dans cette fenêtre intégrée. Ouvrez l'attestation dans un nouvel onglet ou téléchargez-la, puis imprimez-la ou enregistrez-la en PDF.");
+      return;
+    }
     let box = document.getElementById("sga-print");
     if (!box) { box = document.createElement("div"); box.id = "sga-print"; document.body.appendChild(box); }
     box.innerHTML = docHTML(o, k, name, fn);
     const root = document.documentElement;
     root.classList.add("sga-printing");
+    // La classe n'agit qu'à l'impression : on la retire après impression, sans minuterie
+    // (sur mobile, window.print() rend la main avant la fin de l'impression).
     const done = () => { root.classList.remove("sga-printing"); window.removeEventListener("afterprint", done); };
     window.addEventListener("afterprint", done);
-    try { const t = typeof o.track === "function" ? o.track : (n) => { if (typeof window.plausible === "function") window.plausible(n); }; t(PALIERS[k].event); } catch { /* Ne jamais bloquer le jeu. */ }
-    setTimeout(() => { try { window.print(); } catch { /* impression indisponible */ } setTimeout(done, 1500); }, 80);
+    const t0 = Date.now();
+    let failed = false;
+    try { window.print(); } catch { failed = true; }
+    // Une impression bloquée est ignorée sans message et rend la main immédiatement.
+    if (failed || Date.now() - t0 < 120) {
+      setTimeout(() => fallback(o, k, name, fn, "Si la fenêtre d'impression ne s'est pas ouverte, ouvrez l'attestation dans un nouvel onglet ou téléchargez-la, puis imprimez-la ou enregistrez-la en PDF."), 400);
+    }
   }
 
   function open(o) {
