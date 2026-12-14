@@ -285,7 +285,20 @@ function m2UpdateScoresUI() {
 // DÉMARRAGE
 // ====================================================================
 
+// Configuration de la chaîne d'alerte selon le mode (COREB par défaut).
+const M2_TRIADE_COREB = {
+  first: ["samu", "infectio", "ars"],
+  second: ["biolo", "eoh", "direction"],
+  labels: { samu: "SAMU-Centre 15", infectio: "Infectiologue référent REB", ars: "ARS / CIRE" },
+  title: "Triade COREB",
+  okToast: "Chaîne d'alerte conforme à la doctrine COREB.",
+};
+function m2TriadeCfg() {
+  return (window.isAhnac && window.isAhnac() && window.M2_TRIADE_AHNAC) || M2_TRIADE_COREB;
+}
+
 function startModule2() {
+  if (typeof window.applyRebMode === "function") window.applyRebMode();
   m2State.patientIndex = 0;
   m2State.scores = { ...M2_EMPTY_SCORES };
   m2State.attestation = null;
@@ -656,8 +669,9 @@ m2$("#btn-validate-triade").addEventListener("click", () => {
   if (seq.length < 3) { toast("Placez au moins les 3 contacts du premier cercle.", "warn"); return; }
   // Évaluation : 1er cercle (samu, infectio, ars) doivent être les 3 premiers, ordre fixé.
   // Puis 2e cercle dans les slots 3-5 (ordre interchangeable). Distracteurs = pénalité.
-  const expectedFirst = ["samu", "infectio", "ars"];
-  const secondCircle = ["biolo", "eoh", "direction"];
+  const cfg = m2TriadeCfg();
+  const expectedFirst = cfg.first;
+  const secondCircle = cfg.second;
   let raw = 0;
   // Premier cercle : 0.5 pt par bonne position (max 1.5)
   expectedFirst.forEach((id, idx) => { if (seq[idx] === id) raw += 0.5; });
@@ -678,7 +692,7 @@ m2$("#btn-validate-triade").addEventListener("click", () => {
   m2State.phaseScores.triade = gained;
   m2State.scores.triade += gained;
   m2UpdateScoresUI();
-  if (ratio >= 0.9) toast("Chaîne d'alerte conforme à la doctrine COREB.", "success");
+  if (ratio >= 0.9) toast(m2TriadeCfg().okToast, "success");
   else if (ratio >= 0.6) toast("Ordre globalement bon, à affiner.", "warn");
   else toast("Ordre de la triade à revoir.", "danger");
   m2ShowPhase("classement");
@@ -761,10 +775,11 @@ function m2GotoFeedback(fromTimeout) {
 
   // Triade
   const seq = m2State.sequence.filter((x) => x !== null);
-  const expectedOrder = ["samu", "infectio", "ars"];
+  const triadeCfg = m2TriadeCfg();
+  const expectedOrder = triadeCfg.first;
   const triadeLines = expectedOrder.map((id, idx) => {
     const got = seq[idx];
-    const labelMap = { samu: "SAMU-Centre 15", infectio: "Infectiologue référent REB", ars: "ARS / CIRE" };
+    const labelMap = triadeCfg.labels;
     if (got === id) return `<li class="fb-ok">Position ${idx + 1} : ${labelMap[id]} — correct</li>`;
     return `<li class="fb-ko">Position ${idx + 1} attendue : ${labelMap[id]}</li>`;
   });
@@ -789,7 +804,7 @@ function m2GotoFeedback(fromTimeout) {
       ${txTrapped.length ? `<p class="fb-ko-p">Inappropriés / pièges : ${txTrapped.join(" · ")}</p>` : ""}
     </div>
     <div class="fb-section"><h4>SBAR</h4><ul class="fb-list">${sbarLines.join("")}</ul></div>
-    <div class="fb-section"><h4>Triade COREB</h4><ul class="fb-list">${triadeLines.join("")}</ul></div>
+    <div class="fb-section"><h4>${triadeCfg.title}</h4><ul class="fb-list">${triadeLines.join("")}</ul></div>
     <div class="fb-section"><h4>Classement</h4>${classementBlock}</div>
     <div class="fb-section fb-peda">${p.pedaBody}</div>
   `;

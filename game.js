@@ -745,6 +745,13 @@ function setCheat(module) {
   const title = document.getElementById("cheat-title");
   const toggle = document.getElementById("cheat-toggle");
   if (!body) return;
+  const local = window.isAhnac && window.isAhnac() && window.REB_CHEAT_AHNAC && window.REB_CHEAT_AHNAC[module];
+  if (local) {
+    title.textContent = local.title;
+    body.innerHTML = local.html;
+    toggle.hidden = false;
+    return;
+  }
   if (module === 1) {
     title.textContent = "Mémo COREB · Repérer & Protéger";
     body.innerHTML = CHEAT_M1;
@@ -765,6 +772,7 @@ function setCheat(module) {
 window.setCheat = setCheat;
 
 function startGame() {
+  if (typeof window.applyRebMode === "function") window.applyRebMode();
   PATIENTS = drawPatients();
   window.PATIENTS = PATIENTS;
   state.patientIndex = 0;
@@ -775,6 +783,17 @@ function startGame() {
   setCheat(1);
   showScreen("screen-game");
   loadPatient(0);
+}
+
+function renderVitals(p) {
+  const vitalsEl = $("#vitals");
+  vitalsEl.innerHTML = "";
+  p.vitals.forEach((v) => {
+    const div = document.createElement("div");
+    div.className = "vital" + (v.alert ? " alert" : "");
+    div.innerHTML = `<span class="vital-label">${v.label}</span><span class="vital-value">${v.value}</span>`;
+    vitalsEl.appendChild(div);
+  });
 }
 
 function loadPatient(i) {
@@ -800,12 +819,12 @@ function loadPatient(i) {
   // vitals
   const vitalsEl = $("#vitals");
   vitalsEl.innerHTML = "";
-  p.vitals.forEach((v) => {
-    const div = document.createElement("div");
-    div.className = "vital" + (v.alert ? " alert" : "");
-    div.innerHTML = `<span class="vital-label">${v.label}</span><span class="vital-value">${v.value}</span>`;
-    vitalsEl.appendChild(div);
-  });
+  if (window.isAhnac && window.isAhnac()) {
+    // Procédure AHNAC : questions systématiques avant toute prise de constantes.
+    vitalsEl.innerHTML = `<div class="vitals-deferred">Constantes non prises à ce stade. Procédure AHNAC : poser d'abord les questions systématiques (fièvre &gt; 38,5 °C au domicile, voyage, retour depuis moins de 6 semaines).</div>`;
+  } else {
+    renderVitals(p);
+  }
 
   // Render questions
   renderQuestions(p);
@@ -877,9 +896,12 @@ $$(".decision-card").forEach((card) => {
   card.addEventListener("click", () => {
     state.decision = card.dataset.decision;
     $$(".phase-tab[data-phase=decision]").forEach((t) => t.classList.add("phase-done"));
+    const local = window.isAhnac && window.isAhnac();
     if (state.decision === "suspect-reb") {
+      if (local) $("#vitals").innerHTML = `<div class="vitals-deferred">Patient classé suspect : pas de constantes dans un premier temps, ne plus toucher le patient, appel du médecin des urgences (procédure AHNAC p. 1).</div>`;
       showPhase("protection");
     } else {
+      if (local) renderVitals(PATIENTS[state.patientIndex]);
       // skip protection
       finalizePatient();
     }
@@ -1022,7 +1044,7 @@ function finalizePatient(timedOut = false) {
       }
 
       // Pratiques : cohérence patient + soignant + environnement
-      const hasPatientMeasure = chosen.has("patient-mask");
+      const hasPatientMeasure = chosen.has(window.isAhnac && window.isAhnac() ? "patient-ffp2" : "patient-mask");
       const hasSoignantEPI = (p.soignantSet || ["ffp2", "surblouse", "gants"]).every((x) => chosen.has(x));
       const hasEnvIsolement = chosen.has("box-dedie");
       const triple = [hasPatientMeasure, hasSoignantEPI, hasEnvIsolement].filter(Boolean).length;
@@ -1114,6 +1136,11 @@ function prettyTag(tag) {
     "stop-clim": "arrêt ventilation/clim",
     "dasri": "filière DASRI",
     "usage-unique": "matériel usage unique",
+    "patient-ffp2": "masque FFP2 au patient",
+    "charlotte": "charlotte",
+    "pyjama": "pyjama à usage unique et vêtements en sac DASRI",
+    "telephone": "téléphone dédié laissé dans le box",
+    "iao-mask": "masque chirurgical porté par l'IAO",
   };
   return map[tag] || tag;
 }

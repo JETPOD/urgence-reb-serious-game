@@ -109,3 +109,18 @@ Attestation · Participation
 Attestation · Réussite
 Attestation · Excellence
 ```
+
+## Mode « procédure locale AHNAC » (v0.6)
+
+Un sélecteur « Référentiel de jeu » sur l'écran d'accueil permet de jouer selon la doctrine nationale COREB (par défaut) ou selon la procédure du Groupe AHNAC « Infection à risque épidémique et biologique (REB). Conduite à tenir face à un cas suspect, patient arrivé inopinément aux urgences » (version 01, mai 2026). Le choix est mémorisé dans le navigateur ; l'URL `?mode=ahnac` force le mode local.
+
+Fichiers : `mode.js` (sélection et mémorisation du mode) et `ahnac.js` (adaptations, appliquées au démarrage de chaque module ; les données COREB sont restaurées à chaque changement de mode).
+
+Adaptations du mode AHNAC :
+
+- Module 1 : masque FFP2 au patient, charlotte, pyjama à usage unique et vêtements en sac DASRI, téléphone dédié dans le box, masque chirurgical de l'IAO ; constantes différées jusqu'à la décision et non prises si le patient est suspect ; « couper la ventilation » n'est plus valorisé.
+- Module 2 : pour Mme Diallo (FHV), la bonne réponse est « aucun prélèvement ni analyse sur site », tous les examens sur site deviennent des pièges ; frottis sans goutte épaisse ; chaîne d'alerte AHNAC : infectiologue référent (Dr Melliez, sinon SMIT du CHU de Lille), cadre de garde, SAMU, puis biologiste du site, EOH, administrateur de garde (qui saisit l'ARS).
+- Module 3 : tâche « Biologie d'un suspect FHV » à la place du prélèvement UN2814 pour Mme Diallo ; transfert par le SAMU en brancard bulle, patient maintenu dans le box, matériel confiné jusqu'à 48 h ; biologiste du site en premier et interdiction du pneumatique pour Mpox et MERS ; étape « retrait de la charlotte » dans le déshabillage ; appels renommés (administrateur de garde et cellule de crise en moins de 45 min, point focal ARS).
+- Mémos et attestation adaptés au mode.
+
+Écarts assumés avec la doctrine COREB en mode AHNAC : masque FFP2 au patient (masque chirurgical selon COREB) et charlotte pour le MERS (non retenue par la fiche COREB du 09/12/2025).

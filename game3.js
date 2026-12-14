@@ -570,12 +570,19 @@ function m3RenderActionPanel() {
   }
 
   // Router vers le bon mini-jeu
-  switch (m3State.selectedTask) {
-    case "preleve":  m3RenderOrder(body, p, "preleve", taskDef);  break;
-    case "desha":    m3RenderSequence(body, p, "desha", taskDef); break;
-    case "trans":    m3RenderChecklist(body, p, "trans", taskDef); break;
-    case "contacts": m3RenderContacts(body, p, "contacts", taskDef); break;
+  const tk = m3State.selectedTask;
+  switch (m3TaskType(tk, taskDef)) {
+    case "order":     m3RenderOrder(body, p, tk, taskDef);     break;
+    case "sequence":  m3RenderSequence(body, p, tk, taskDef);  break;
+    case "checklist": m3RenderChecklist(body, p, tk, taskDef); break;
+    case "contacts":  m3RenderContacts(body, p, tk, taskDef);  break;
   }
+}
+
+// Type de mini-jeu : défini par la tâche, sinon déduit de sa clé.
+function m3TaskType(taskId, taskDef) {
+  if (taskDef && taskDef.type) return taskDef.type;
+  return { preleve: "order", desha: "sequence", trans: "checklist", contacts: "contacts" }[taskId];
 }
 
 // ====================================================================
@@ -778,7 +785,7 @@ function m3RenderChecklist(body, p, taskId, taskDef) {
     m3UpdateProgress();
     m3RenderPatientList();
     m3RenderActionPanel();
-    m3Toast(`Transport validé · ${good}/${total} obligatoires · +${points} pt`, missed + trapped === 0 ? "ok" : "warn");
+    m3Toast(`${taskId === "trans" ? "Transport" : "Checklist"} validé${taskId === "trans" ? "" : "e"} · ${good}/${total} obligatoires · +${points} pt`, missed + trapped === 0 ? "ok" : "warn");
   });
 }
 
@@ -869,21 +876,22 @@ function m3RenderContacts(body, p, taskId, taskDef) {
 
 function m3RenderTaskFeedback(body, p, taskId, state, taskDef) {
   let detail = "";
-  if (taskId === "preleve" || taskId === "desha") {
+  const type = m3TaskType(taskId, taskDef);
+  if (type === "order" || type === "sequence") {
     const lines = taskDef.expected.map((label, i) => {
       const got = (state.userAnswer && state.userAnswer[i]) || "—";
       const ok = got === label;
       return `<li class="${ok ? "fb-ok" : "fb-ko"}">${i + 1}. ${label}${ok ? "" : ` <span style="opacity:0.7">· votre choix : ${got}</span>`}</li>`;
     });
     detail = `<ul class="fb-list">${lines.join("")}</ul>`;
-  } else if (taskId === "trans") {
+  } else if (type === "checklist") {
     const lines = [];
     if (state.missed > 0) lines.push(`<li class="fb-ko">${state.missed} action(s) obligatoire(s) manquée(s)</li>`);
     if (state.trapped > 0) lines.push(`<li class="fb-ko">${state.trapped} piège(s) coché(s)</li>`);
     if (state.recos > 0) lines.push(`<li class="fb-ok">${state.recos} action(s) recommandée(s) cochée(s)</li>`);
     if (lines.length === 0) lines.push(`<li class="fb-ok">Sans faute — checklist maîtrisée.</li>`);
     detail = `<ul class="fb-list">${lines.join("")}</ul>`;
-  } else if (taskId === "contacts") {
+  } else if (type === "contacts") {
     const lines = [`<li class="${state.correct === state.total ? "fb-ok" : "fb-warn"}">Classement correct sur ${state.correct} / ${state.total} personnes.</li>`];
     if (state.missedA > 0) lines.push(`<li class="fb-ko">${state.missedA} contact(s) étroit(s) A manqué(s) — impact sur le suivi de ${p.followDays} j.</li>`);
     if (state.wrongA > 0) lines.push(`<li class="fb-warn">${state.wrongA} contact(s) surclassé(s) A à tort.</li>`);
@@ -929,6 +937,7 @@ function escapeHtml(str) {
 // ====================================================================
 
 function startModule3() {
+  if (typeof window.applyRebMode === "function") window.applyRebMode();
   m3InitState();
   if (typeof setCheat === "function") setCheat(3);
   m3RenderPatientList();
